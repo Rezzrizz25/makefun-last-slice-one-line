@@ -9,7 +9,7 @@
 //
 // Node 22 stdlib only. No network, no randomness, no environment input.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const ENTRY =
@@ -29,11 +29,28 @@ function validate(line: string): void {
   if (line.includes("\n") || line.includes("\r")) {
     throw new Error("entry must be a single line");
   }
+  if (line.includes("  ")) {
+    throw new Error("entry must not contain a double space");
+  }
   if (line.trim() !== line) {
     throw new Error("entry must not start or end with whitespace");
   }
   if (line.trim().length === 0) {
     throw new Error("entry must not be only whitespace");
+  }
+}
+
+// Read the file back and compare byte-for-byte with ENTRY. A write can
+// fail silently (truncation, partial write, wrong encoding) and the program
+// would otherwise exit 0 while shipping a corrupted line to the judge.
+// Failing loudly here turns that into a build-time error instead.
+function verifyWritten(path: string, expected: string): void {
+  const actual = readFileSync(path, "utf8");
+  if (actual !== expected) {
+    throw new Error(
+      `verification failed: ${path} differs from ENTRY ` +
+        `(${actual.length} chars read, ${expected.length} expected)`,
+    );
   }
 }
 
@@ -43,7 +60,8 @@ function main(): void {
   mkdirSync(outDir, { recursive: true });
   const outPath = join(outDir, "entry.txt");
   writeFileSync(outPath, ENTRY, "utf8");
-  console.log(`wrote ${ENTRY.length} chars to ${outPath}`);
+  verifyWritten(outPath, ENTRY);
+  console.log(`wrote ${ENTRY.length} chars to ${outPath} (verified)`);
 }
 
 main();
